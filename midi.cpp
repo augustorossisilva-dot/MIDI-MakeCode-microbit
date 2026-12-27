@@ -3,13 +3,10 @@
 #if MICROBIT_CODAL
 #include "MicroBit.h"
 #include "DataStream.h"
-#include "Mixer2.h"
 #include <math.h>
-#include <string.h>
 
 #define SAMPLE_RATE 11025
 #define MAX_VOICES 4
-#define MAX_TRACKS 16
 
 namespace midiPlayer {
 
@@ -56,15 +53,13 @@ namespace midiPlayer {
             }
             return;
         }
-        int slot = -1;
+        int slot = 0;
         for (int i = 0; i < MAX_VOICES; i++) {
             if (!voices[i].active) {
                 slot = i;
                 break;
             }
         }
-        if (slot < 0) slot = 0; // steal voice 0 if full
-
         voices[slot].active = true;
         voices[slot].note = note;
         voices[slot].velocity = velocity;
@@ -78,7 +73,7 @@ namespace midiPlayer {
 
         PolySynthSource() : downStream(NULL) {}
 
-        virtual ManagedBuffer pull() override {
+        virtual ManagedBuffer pull() {
             const int samples = 128;
             ManagedBuffer buf(samples * 2);
             int16_t *out = (int16_t *)buf.getBytes();
@@ -89,13 +84,12 @@ namespace midiPlayer {
                     for (int v = 0; v < MAX_VOICES; v++) {
                         if (voices[v].active) {
                             voices[v].phase += voices[v].phaseInc;
-                            // Simple square/pulse wave
                             int32_t sample = (voices[v].phase & 0x80000000u) ? 4096 : -4096;
                             mix += (sample * voices[v].velocity) >> 7;
                         }
                     }
                 }
-                mix >>= 2; // prevent clipping with 4 voices
+                mix >>= 2;
                 if (mix > 32767) mix = 32767;
                 if (mix < -32768) mix = -32768;
                 out[i] = (int16_t)mix;
@@ -103,28 +97,28 @@ namespace midiPlayer {
             return buf;
         }
 
-        virtual void connect(DataSink &sink) override {
+        virtual void connect(DataSink &sink) {
             downStream = &sink;
         }
 
-        virtual void disconnect() override {
+        virtual void disconnect() {
             downStream = NULL;
         }
 
-        virtual int getFormat() override {
+        virtual int getFormat() {
             return DATASTREAM_FORMAT_16BIT_SIGNED;
         }
     };
 
     static PolySynthSource synth;
-    static MixerChannel *mixerCh = NULL;
 
     static void ensureMixer() {
         if (!mixerReady) {
-            mixerCh = uBit.audio.mixer.addChannel(synth, SAMPLE_RATE, 255);
-            if (mixerCh) {
-                mixerCh->setVolume(100);
+            auto ch = uBit.audio.mixer.addChannel(synth, SAMPLE_RATE);
+            if (ch) {
+                ch->setVolume(100);
             }
+            MicroBitAudio::requestActivation();
             mixerReady = true;
         }
     }
@@ -144,14 +138,12 @@ namespace midiPlayer {
         stop();
         if (!raw) return;
 
-        // Mark playing immediately and trigger a quick test chord if data is present
         isPlaying = true;
         isPaused = false;
         startMs = system_timer_current_time();
         pausedTotalMs = 0;
         totalSec = 4;
 
-        // C-E-G-C test chord to verify 4-voice polyphony on hardware
         noteOn(60, 100);
         noteOn(64, 100);
         noteOn(67, 100);
@@ -234,7 +226,6 @@ namespace midiPlayer {
 } // namespace midiPlayer
 
 #else
-// V1 fallback (no CODAL mixer)
 namespace midiPlayer {
     //%
     void stop() {}
