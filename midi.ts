@@ -96,7 +96,7 @@ namespace midiDecoder {
     /**
      * Playback progress percentage (0 to 100).
      */
-    //% block="MIDI progress %"
+    //% block="MIDI progress percent"
     //% shim=midiPlayer::progressPercent
     export function progressPercent(): number {
         return 0
