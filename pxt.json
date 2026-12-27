@@ -1,0 +1,18 @@
+{
+    "name": "midi-poly",
+    "version": "1.0.0",
+    "description": "4-voice polyphonic MIDI player for micro:bit V2 using CODAL audio mixer",
+    "dependencies": {
+        "core": "*"
+    },
+    "files": [
+        "midi.cpp",
+        "midi.ts",
+        "README.md"
+    ],
+    "testFiles": [],
+    "supportedTargets": [
+        "microbit"
+    ],
+    "preferredEditor": "tsprj"
+}
