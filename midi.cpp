@@ -2,7 +2,6 @@
 #include "MicroBit.h"
 #include "DataStream.h"
 #include <math.h>
-#include <vector>
 
 #if MICROBIT_CODAL
 
@@ -157,7 +156,7 @@ namespace midiPlayer {
     }
 
     // ---------------------------------------------------------
-    // 2. MULTI-TRACK MIDI PARSER & STATE MACHINE
+    // 2. MULTI-TRACK MIDI PARSER & STATE MACHINE (NO STL)
     // ---------------------------------------------------------
     struct TrackState {
         int start;
@@ -168,8 +167,10 @@ namespace midiPlayer {
         bool done;
     };
 
+    static const int MAX_TRACKS = 16;
     static ManagedBuffer midiBuf;
-    static std::vector<TrackState> tracks;
+    static TrackState tracks[MAX_TRACKS];
+    static int trackCount = 0;
     static int ticksPerQuarter = 480;
     static uint32_t tempoUsPerQuarter = 500000;
 
@@ -279,7 +280,7 @@ namespace midiPlayer {
         ticksPerQuarter = readU16BE(dst, 12);
         if (ticksPerQuarter <= 0) ticksPerQuarter = 480;
         tempoUsPerQuarter = 500000;
-        tracks.clear();
+        trackCount = 0;
 
         int off = 14;
         uint32_t maxMs = 0;
@@ -288,21 +289,21 @@ namespace midiPlayer {
                            dst[off + 2] == 0x72 && dst[off + 3] == 0x6B);
             uint32_t chunkLen = readU32BE(dst, off + 4);
             off += 8;
-            if (isMTrk) {
+            if (isMTrk && trackCount < MAX_TRACKS) {
                 int start = off;
                 int end = off + (int)chunkLen;
                 if (end > len) end = len;
                 int p = start;
                 uint32_t firstDelta = readVarLen(dst, end, p);
                 TrackState ts = { start, end, p, 0, firstDelta, false };
-                tracks.push_back(ts);
+                tracks[trackCount++] = ts;
                 uint32_t dMs = estimateTrackMs(dst, start, end);
                 if (dMs > maxMs) maxMs = dMs;
             }
             off += (int)chunkLen;
         }
 
-        if (tracks.empty()) return;
+        if (trackCount == 0) return;
 
         totalDurationMs = maxMs;
         elapsedMs = 0;
@@ -390,7 +391,7 @@ namespace midiPlayer {
         const uint8_t *b = midiBuf.getBytes();
         bool anyActive = false;
 
-        for (size_t t = 0; t < tracks.size(); t++) {
+        for (int t = 0; t < trackCount; t++) {
             TrackState &tr = tracks[t];
             if (tr.done) continue;
             anyActive = true;
